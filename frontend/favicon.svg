@@ -1,0 +1,23 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 200 200">
+  <defs>
+    <linearGradient id="shieldGradient" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" style="stop-color:#1e40af;stop-opacity:1" />
+      <stop offset="100%" style="stop-color:#1e3a8a;stop-opacity:1" />
+    </linearGradient>
+  </defs>
+  
+  <!-- Main shield shape -->
+  <path d="M100 15 L155 45 L155 105 C155 150 100 185 100 185 C100 185 45 150 45 105 L45 45 Z" 
+        fill="url(#shieldGradient)" stroke="#ffffff" stroke-width="2.5"/>
+  
+  <!-- Inner shield accent -->
+  <path d="M100 25 L148 50 L148 105 C148 142 100 173 100 173 C100 173 52 142 52 105 L52 50 Z" 
+        fill="none" stroke="#93c5fd" stroke-width="1.5" opacity="0.6"/>
+  
+  <!-- Checkmark symbol -->
+  <g transform="translate(100, 95)">
+    <!-- Checkmark line 1 -->
+    <path d="M -25 5 L -5 25 L 30 -15" 
+          stroke="white" stroke-width="12" fill="none" stroke-linecap="round" stroke-linejoin="round"/>
+  </g>
+</svg>

@@ -1,0 +1,268 @@
+// After writing models:
+
+// npx prisma migrate dev
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "mysql"
+  url      = env("DATABASE_URL")
+}
+
+// ============================================================================
+// ROLES AND PERMISSIONS (RBAC)
+// ============================================================================
+
+model Role {
+  id          Int         @id @default(autoincrement())
+  name        String      @unique @db.VarChar(50)
+  description String?     @db.Text
+  users       User[]
+  permissions RolePermission[]
+  registrationRequests RegistrationRequest[]
+  createdAt   DateTime    @default(now())
+  updatedAt   DateTime    @updatedAt
+
+  @@index([name])
+}
+
+model Permission {
+  id            Int         @id @default(autoincrement())
+  name          String      @unique @db.VarChar(100)
+  description   String?     @db.Text
+  resource      String      @db.VarChar(50)  // e.g., "transactions", "users", "logs"
+  action        String      @db.VarChar(50)  // e.g., "read", "write", "delete", "export"
+  roles         RolePermission[]
+  createdAt     DateTime    @default(now())
+  updatedAt     DateTime    @updatedAt
+
+  @@unique([resource, action])
+  @@index([resource])
+  @@index([action])
+}
+
+model RolePermission {
+  id            Int       @id @default(autoincrement())
+  roleId        Int
+  permissionId  Int
+  role          Role      @relation(fields: [roleId], references: [id], onDelete: Cascade)
+  permission    Permission @relation(fields: [permissionId], references: [id], onDelete: Cascade)
+  createdAt     DateTime  @default(now())
+
+  @@unique([roleId, permissionId])
+  @@index([roleId])
+  @@index([permissionId])
+}
+
+// ============================================================================
+// USER MANAGEMENT
+// ============================================================================
+
+model User {
+  id                String    @id @default(cuid())
+  email             String    @unique @db.VarChar(255)
+  username          String    @unique @db.VarChar(100)
+  passwordHash      String    @db.Text
+  firstName         String?   @db.VarChar(100)
+  lastName          String?   @db.VarChar(100)
+  roleId            Int
+  role              Role      @relation(fields: [roleId], references: [id])
+  
+  // Account Status
+  isActive          Boolean   @default(true)
+  isEmailVerified   Boolean   @default(false)
+  lastLogin         DateTime?
+  lastPasswordChange DateTime?
+  
+  // Security
+  failedLoginAttempts Int     @default(0)
+  lockoutUntil      DateTime?
+  
+  // Relations
+  sessions          Session[]
+  auditLogs         AuditLog[] @relation("userActions")
+  targetedLogs      AuditLog[] @relation("targetUser")
+  consents          Consent[]
+  
+  // Timestamps
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([email])
+  @@index([username])
+  @@index([roleId])
+  @@index([isActive])
+}
+
+// ============================================================================
+// USER REGISTRATION REQUESTS (For new users to request access)
+// ============================================================================
+
+model RegistrationRequest {
+  id                String    @id @default(cuid())
+  email             String    @unique @db.VarChar(255)
+  firstName         String    @db.VarChar(100)
+  lastName          String    @db.VarChar(100)
+  requestedRole     Int                       // Role they're requesting
+  role              Role      @relation(fields: [requestedRole], references: [id])
+  
+  // Request Status
+  status            String    @default("pending") @db.VarChar(20)  // "pending", "approved", "rejected"
+  
+  // Admin Review
+  reviewedAt        DateTime?
+  reviewedBy        String?                   // Admin user ID who reviewed
+  reviewReason      String?   @db.Text       // Why admin approved/rejected
+  reviewNotes       String?   @db.Text
+  
+  // Auto-generated credentials (when approved)
+  temporaryPassword String?   @db.VarChar(255)  // Hashed temporary password
+  createdUserId     String?                   // Link to created User (if approved)
+  
+  // Timestamps
+  requestedAt       DateTime  @default(now())
+  expiresAt         DateTime?                // When request expires (e.g., 30 days)
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([email])
+  @@index([status])
+  @@index([requestedRole])
+  @@index([requestedAt])
+}
+
+// ============================================================================
+// CONSENT MANAGEMENT
+// ============================================================================
+
+model Consent {
+  id                String    @id @default(cuid())
+  userId            String
+  user              User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  
+  // Consent Details
+  type              String    @db.VarChar(50)  // "terms", "privacy", "data_usage"
+  consentText       String    @db.Text        // The actual consent text shown to user
+  status            String    @default("pending") @db.VarChar(20)  // "pending", "accepted", "rejected"
+  
+  // Admin Approval
+  approvedAt        DateTime?
+  approvedBy        String?                   // Admin user ID who approved
+  approvalReason    String?   @db.Text       // Why admin approved/rejected
+  approvalNotes     String?   @db.Text
+  
+  // Timestamps
+  requestedAt       DateTime  @default(now())
+  expiresAt         DateTime?                // When consent expires
+  createdAt         DateTime  @default(now())
+  updatedAt         DateTime  @updatedAt
+
+  @@index([userId])
+  @@index([status])
+  @@index([requestedAt])
+}
+
+// ============================================================================
+// SESSION MANAGEMENT (JWT Refresh Tokens)
+// ============================================================================
+
+model Session {
+  id            String    @id @default(cuid())
+  userId        String
+  user          User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  refreshToken  String    @db.VarChar(500) @unique
+  isRevoked     Boolean   @default(false)
+  expiresAt     DateTime
+  createdAt     DateTime  @default(now())
+  ipAddress     String?   @db.VarChar(45)  // IPv4 or IPv6
+  userAgent     String?   @db.VarChar(255)
+  deviceId      String?   @db.VarChar(100)
+
+  @@index([userId])
+  @@index([expiresAt])
+  @@index([isRevoked])
+}
+
+// ============================================================================
+// AUDIT LOGGING (Comprehensive Activity Tracking)
+// ============================================================================
+
+model AuditLog {
+  id              String    @id @default(cuid())
+  userId          String?
+  user            User?     @relation("userActions", fields: [userId], references: [id], onDelete: SetNull)
+  targetUserId    String?
+  targetUser      User?     @relation("targetUser", fields: [targetUserId], references: [id], onDelete: SetNull)
+  
+  // Action Details
+  action          String    @db.VarChar(100)  // e.g., "login", "logout", "create_user", "view_transaction"
+  resource        String    @db.VarChar(100)  // e.g., "user", "transaction", "role"
+  resourceId      String?   @db.VarChar(255)  // ID of the affected resource
+  
+  // Changes (for update operations)
+  changes         Json?     // Store old and new values
+  
+  // Security & Context
+  ipAddress       String    @db.VarChar(45)
+  userAgent       String?   @db.VarChar(255)
+  method          String    @db.VarChar(10)  // HTTP method: GET, POST, PUT, DELETE, PATCH
+  endpoint        String    @db.VarChar(255)
+  statusCode      Int?
+  
+  // Severity Levels
+  severity        String    @default("info") @db.VarChar(20)  // info, warning, error, critical
+  
+  // Additional Details
+  details         String?   @db.Text
+  errorMessage    String?   @db.Text
+  
+  // Timestamps
+  timestamp       DateTime  @default(now())
+
+  @@index([userId])
+  @@index([targetUserId])
+  @@index([action])
+  @@index([resource])
+  @@index([severity])
+  @@index([timestamp])
+  @@index([resourceId])
+}
+
+// ============================================================================
+// TRANSACTIONS (Original Model - Enhanced)
+// ============================================================================
+
+model Transaction {
+  id                  Int       @id @default(autoincrement())
+  customer_id         Int
+  amount              Float
+  old_balance         Float
+  new_balance         Float
+  location            String
+  tr_type             String
+  
+  // ML Prediction Results
+  fraud               Boolean
+  probability         Float
+  risk_level          String?   @default("unknown")
+  recommended_action  String?   @default("review")
+  explanation         String?   @db.Text
+  model_version       String?   @default("1.0.0")
+  
+  // Analyst Review (Human-in-the-Loop)
+  analyst_reviewed    Boolean?  @default(false)
+  analyst_label       Boolean?
+  analyst_id          String?
+  reviewed_at         DateTime?
+  
+  // Timestamps
+  timestamp           DateTime  @default(now())
+  updated_at          DateTime  @updatedAt
+
+  @@index([fraud])
+  @@index([risk_level])
+  @@index([analyst_reviewed])
+  @@index([timestamp])
+} 

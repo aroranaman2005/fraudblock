@@ -1,0 +1,52 @@
+{
+  "raw": {
+    "expected_calibration_error": 0.02087051733245683,
+    "brier_score": 0.018712991972538798,
+    "log_loss": 0.2939841704259848
+  },
+  "calibrated": {
+    "expected_calibration_error": 0.0,
+    "brier_score": 0.00048096079793339503,
+    "log_loss": 0.0017012676081668296
+  },
+  "improvement": {
+    "ece_reduction": 0.02087051733245683,
+    "brier_reduction": 0.018232031174605402
+  },
+  "bin_analysis_raw": [
+    {
+      "bin": 0,
+      "range": "0.00-0.10",
+      "count": 82275,
+      "true_positive_rate": 1.2154360376785172e-05,
+      "mean_predicted_prob": 0.0022698927336226886,
+      "calibration_error": 0.0022577383732459034
+    },
+    {
+      "bin": 9,
+      "range": "0.90-1.00",
+      "count": 1611,
+      "true_positive_rate": 0.028553693358162633,
+      "mean_predicted_prob": 0.9999930430115874,
+      "calibration_error": 0.9714393496534248
+    }
+  ],
+  "bin_analysis_calibrated": [
+    {
+      "bin": 0,
+      "range": "0.00-0.10",
+      "count": 83568,
+      "true_positive_rate": 1.1966302891058779e-05,
+      "mean_predicted_prob": 1.1966302891058779e-05,
+      "calibration_error": 0.0
+    },
+    {
+      "bin": 1,
+      "range": "0.10-0.20",
+      "count": 318,
+      "true_positive_rate": 0.14465408805031446,
+      "mean_predicted_prob": 0.14465408805031446,
+      "calibration_error": 0.0
+    }
+  ]
+}

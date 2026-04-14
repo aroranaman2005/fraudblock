@@ -1,0 +1,135 @@
+{
+  "models": [
+    {
+      "version": "1.0.0",
+      "registered_at": "2026-03-27T14:02:37.393003",
+      "metrics": {
+        "roc_auc": 0.9990804843490457,
+        "avg_precision": 0.7450850875237842,
+        "precision": 0.15527661552766156,
+        "recall": 0.9970149253731343,
+        "f1": 0.26870474658085275,
+        "precision@100": 0.71,
+        "precision@500": 0.604,
+        "precision@1000": 0.668,
+        "confusion_matrix": [
+          [
+            205411,
+            3634
+          ],
+          [
+            2,
+            668
+          ]
+        ]
+      },
+      "artifact_paths": {},
+      "metadata": {
+        "feature_names": [
+          "is_round_amount",
+          "is_zero_balance_dest",
+          "is_zero_balance_orig",
+          "amount",
+          "balance_diff_dest",
+          "newbalanceDest",
+          "type_PAYMENT",
+          "amount_matches_balance",
+          "balance_utilization",
+          "is_weekend",
+          "balance_ratio_dest",
+          "oldbalanceOrg",
+          "step",
+          "type_DEBIT",
+          "balance_error_orig",
+          "type_TRANSFER",
+          "amount_to_old_balance_ratio",
+          "is_night_transaction",
+          "oldbalanceDest",
+          "type_CASH_OUT",
+          "type_risk_weight",
+          "hour_of_day",
+          "day_of_week",
+          "amount_velocity",
+          "log_amount",
+          "is_high_amount",
+          "type_CASH_IN",
+          "balance_ratio_orig",
+          "balance_diff_orig",
+          "newbalanceOrig"
+        ],
+        "parameters": {
+          "n_estimators": 500,
+          "learning_rate": 0.03,
+          "num_leaves": 63,
+          "max_depth": 8,
+          "min_child_samples": 100,
+          "subsample": 0.8,
+          "subsample_freq": 1,
+          "colsample_bytree": 0.8,
+          "reg_alpha": 0.1,
+          "reg_lambda": 0.1,
+          "class_weight": "balanced",
+          "random_state": 42,
+          "n_jobs": -1,
+          "verbose": -1,
+          "importance_type": "gain"
+        },
+        "thresholds": {
+          "optimal": 0.01,
+          "multi_threshold": {
+            "auto_approve": 0.05,
+            "low_risk_review": 0.1,
+            "medium_risk_review": 0.15,
+            "high_risk_review": 0.2,
+            "auto_decline": 0.25,
+            "manual_review_min": 0.15,
+            "manual_review_max": 0.25
+          }
+        }
+      },
+      "status": "registered"
+    },
+    {
+      "version": "1.0.0",
+      "registered_at": "2026-03-27T14:02:58.948439",
+      "metrics": {
+        "roc_auc": 0.9990804843490457,
+        "avg_precision": 0.7450850875237842,
+        "precision": 0.15527661552766156,
+        "recall": 0.9970149253731343,
+        "f1": 0.26870474658085275,
+        "precision@100": 0.71,
+        "precision@500": 0.604,
+        "precision@1000": 0.668,
+        "confusion_matrix": [
+          [
+            205411,
+            3634
+          ],
+          [
+            2,
+            668
+          ]
+        ]
+      },
+      "artifact_paths": {
+        "lightgbm_model": "C:\\Users\\HP\\Desktop\\FraudBlock AI\\ml-service\\model\\lightgbm.pkl",
+        "encoder": "C:\\Users\\HP\\Desktop\\FraudBlock AI\\ml-service\\model\\encoder.pkl",
+        "scaler": "C:\\Users\\HP\\Desktop\\FraudBlock AI\\ml-service\\model\\scaler.pkl",
+        "calibrator": "C:\\Users\\HP\\Desktop\\FraudBlock AI\\ml-service\\model\\calibrator.pkl",
+        "decision_layer": "C:\\Users\\HP\\Desktop\\FraudBlock AI\\ml-service\\model\\cost_thresholds.pkl",
+        "feature_pipeline": "C:\\Users\\HP\\Desktop\\FraudBlock AI\\ml-service\\model\\feature_pipeline.pkl",
+        "drift_baseline": "C:\\Users\\HP\\Desktop\\FraudBlock AI\\ml-service\\model\\drift_baseline.pkl"
+      },
+      "metadata": {
+        "baseline_prediction_mean": 0.0005260145061093104,
+        "feature_count": 30,
+        "training_samples": 838860
+      },
+      "status": "registered"
+    }
+  ],
+  "current_version": "1.0.0",
+  "created_at": "2026-03-27T14:02:57.881044",
+  "migrated_from_legacy": true
+}
