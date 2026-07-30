@@ -6,11 +6,18 @@ if (import.meta.hot && import.meta.hot.data.socket) {
   socket = import.meta.hot.data.socket;
 } else {
   socket = io("http://localhost:5000", {
-    transports: ["websocket", "polling"],
-    reconnectionDelay: 2000,
-    reconnectionDelayMax: 10000,
-    reconnectionAttempts: 10,
-    timeout: 60000,
+    // Prefer websocket-only in dev to avoid "transport close" during upgrade.
+    transports: ["websocket"],
+    reconnectionDelay: 1000,
+    reconnectionDelayMax: 5000,
+    reconnectionAttempts: Infinity,  // Keep trying — don't give up after 10 attempts
+    timeout: 20000,
+  });
+
+  // Handle reconnection — request latest state after reconnect
+  socket.on("reconnect", () => {
+    console.log("🔄 Reconnected to server — requesting latest state");
+    socket.emit("request_state");
   });
 }
 

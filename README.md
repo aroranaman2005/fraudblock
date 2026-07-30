@@ -249,8 +249,8 @@ Cost Matrix:
   
 Decision Thresholds:
   • P(fraud) < 0.1  → Auto-approve  (low risk)
-  • 0.1 ≤ P ≤ 0.5  → Log (minimal impact)
-  • 0.5 < P < 0.9  → ** Send to review queue ** (human judgment)
+  • 0.1 ≤ P < dynamic review threshold  → Log (minimal impact)
+  • dynamic review threshold ≤ P < 0.9  → ** Send to review queue ** (human judgment)
   • P(fraud) ≥ 0.9 → Auto-block + Alert (critical)
 ```
 
@@ -311,11 +311,9 @@ FraudBlock AI/
 │   │   │   ├── ModelHealthCard.jsx # Model status/drift
 │   │   │   ├── RiskGauge.jsx       # Risk visualization
 │   │   │   ├── SummaryCard.jsx     # KPI cards
-│   │   │   ├── CaseFile.jsx        # Transaction details
-│   │   │   └── ABTestingPanel.jsx  # A/B testing interface
+│   │   │   └── CaseFile.jsx        # Transaction details
 │   │   ├── charts/
 │   │   │   ├── FraudPieChart.jsx   # Fraud distribution
-│   │   │   ├── FraudLineChart.jsx  # Fraud trends
 │   │   │   ├── AnalyticsCharts.jsx
 │   │   │   └── RiskDistributionChart.jsx
 │   │   └── pages/
@@ -364,10 +362,6 @@ FraudBlock AI/
 │   │   ├── lightgbm/
 │   │   │   ├── train_lightgbm.py
 │   │   │   ├── evaluate_lightgbm.py
-│   │   │   └── tune_threshold.py
-│   │   ├── logistic/
-│   │   │   ├── train_logistic.py
-│   │   │   ├── evaluate_logistic.py
 │   │   │   └── tune_threshold.py
 │   │   └── training/
 │   │       └── train_production.py # Main training script
@@ -590,7 +584,7 @@ COST_MATRIX = {
 ```python
 THRESHOLD_CONFIG = {
     "auto_approve_threshold": 0.1,  # Below: auto-approve
-    "review_threshold": 0.5,        # Between: queue for analyst
+  "review_threshold": "amount-aware",  # Dynamic per-transaction review boundary
     "auto_block_threshold": 0.9,    # Above: auto-block + alert
 }
 ```
@@ -879,8 +873,7 @@ Raw Transaction
 
 ## 🚀 Next Steps & Future Enhancements
 
-- [ ] **A/B Testing Framework** (compare threshold strategies)
-- [ ] **Model Ensembling** (combine LightGBM + Logistic + Neural Network)
+- [ ] **Model Ensembling** (combine LightGBM + other models)
 - [ ] **Real-time Retraining** (incremental learning as feedback arrives)
 - [ ] **Advanced Explainability** (LIME for rule-based explanations)
 - [ ] **Deployment Pipeline** (automated testing + CI/CD + monitoring)

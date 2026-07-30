@@ -35,7 +35,7 @@ const Navbar = ({ darkMode, setDarkMode }) => {
   useEffect(() => {
     const checkHealth = async () => {
       try {
-        await api.get("/transactions/stats/summary");
+        await api.get("/health");
         setSystemHealth((prev) => ({ ...prev, backend: "online" }));
       } catch {
         setSystemHealth((prev) => ({ ...prev, backend: "offline" }));

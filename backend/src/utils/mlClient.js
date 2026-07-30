@@ -1,12 +1,14 @@
 import axios from "axios";
 
-const ML_SERVICE_URL = process.env.ML_SERVICE_URL || "http://localhost:8000";
+const ML_SERVICE_URL = process.env.ML_SERVICE_URL || "http://127.0.0.1:8000";
+
+console.log("[ML Client] ML_SERVICE_URL:", ML_SERVICE_URL);
 
 /**
  * Send transaction to ML service for fraud prediction
  * @param {Object} payload - Transaction data
- * @param {boolean} includeExplanation - Whether to include SHAP explanation
- * @returns {Object} Prediction result with probability, risk level, and explanation
+ * @param {boolean} includeExplanation - Unused parameter retained for signature compatibility
+ * @returns {Object} Prediction result with probability, risk level
  */
 export const sendToML = async (payload, includeExplanation = false) => {
   try {
@@ -18,12 +20,29 @@ export const sendToML = async (payload, includeExplanation = false) => {
       newbalanceOrig: payload.new_balance || payload.newbalanceOrig || 0,
       oldbalanceDest: payload.oldbalanceDest || 0,
       newbalanceDest: payload.newbalanceDest || 0,
+      is_new_device: payload.is_new_device || 0,
+      country_risk: payload.country_risk || 0,
+      login_age_hours: payload.login_age_hours || 48.0,
+      num_failed_logins: payload.num_failed_logins || 0,
+      is_first_recipient: payload.is_first_recipient || 0,
+      channel: payload.channel || "web",
       model: payload.model || "lightgbm",
-      include_explanation: includeExplanation,
+      include_explanation: false,
       transaction_id: payload.transaction_id || null
     };
 
-    const res = await axios.post(`${ML_SERVICE_URL}/predict`, mlPayload);
+    console.log("[ML Client] Calling /predict with payload:", {
+      type: mlPayload.type,
+      amount: mlPayload.amount,
+      step: mlPayload.step
+    });
+    
+    const res = await axios.post(`${ML_SERVICE_URL}/predict`, mlPayload, { timeout: 5000 });
+    
+    console.log("[ML Client] ✓ Prediction successful:", {
+      probability: res.data.fraud_probability_calibrated,
+      risk_level: res.data.risk_level
+    });
     
     return {
       fraud: res.data.is_fraud ? 1 : 0,
@@ -32,47 +51,26 @@ export const sendToML = async (payload, includeExplanation = false) => {
       risk_level: res.data.risk_level,
       recommended_action: res.data.recommended_action,
       threshold: res.data.threshold_used,
-      expected_cost_approve: res.data.expected_cost_approve,
-      expected_cost_decline: res.data.expected_cost_decline,
-      explanation: res.data.explanation,
+      expected_cost_approve: null,
+      expected_cost_decline: null,
+      explanation: null,
       model_version: res.data.model_version,
       latency_ms: res.data.latency_ms
     };
   } catch (err) {
-    console.error("ML Service Error:", err.message);
+    console.error("[ML Client] ✗ Error calling ML service:", {
+      message: err.message,
+      code: err.code,
+      status: err.response?.status,
+      url: `${ML_SERVICE_URL}/predict`
+    });
     return { 
       fraud: 0, 
       probability: 0,
       risk_level: "unknown",
-      recommended_action: "manual_review",
+      recommended_action: "approve",
       error: err.message 
     };
-  }
-};
-
-/**
- * Submit analyst feedback to ML service
- * @param {Object} feedback - Feedback data
- * @returns {Object} Feedback submission result
- */
-export const submitFeedback = async (feedback) => {
-  try {
-    const res = await axios.post(`${ML_SERVICE_URL}/feedback`, {
-      transaction_id: feedback.transaction_id,
-      analyst_label: feedback.is_fraud ? 1 : 0,
-      analyst_confidence: feedback.confidence || 0.9,
-      analyst_id: feedback.analyst_id,
-      feedback_reason: feedback.reason || ""
-    });
-    
-    return {
-      success: true,
-      feedback_id: res.data.feedback_id,
-      retraining_needed: res.data.retraining_recommendation?.should_retrain
-    };
-  } catch (err) {
-    console.error("Feedback submission error:", err.message);
-    return { success: false, error: err.message };
   }
 };
 
@@ -100,73 +98,6 @@ export const getModelInfo = async () => {
     return res.data;
   } catch (err) {
     console.error("Model info error:", err.message);
-    return { error: err.message };
-  }
-};
-
-/**
- * Get feedback summary
- * @returns {Object} Summary of analyst feedback and retraining recommendations
- */
-export const getFeedbackSummary = async () => {
-  try {
-    const res = await axios.get(`${ML_SERVICE_URL}/feedback/summary`);
-    return res.data;
-  } catch (err) {
-    console.error("Feedback summary error:", err.message);
-    return { error: err.message };
-  }
-};
-
-/**
- * Get drift monitoring status
- * @returns {Object} Drift alerts and monitoring status
- */
-export const getDriftStatus = async () => {
-  try {
-    const res = await axios.get(`${ML_SERVICE_URL}/monitoring/drift`);
-    return res.data;
-  } catch (err) {
-    console.error("Drift status error:", err.message);
-    return { error: err.message };
-  }
-};
-
-/**
- * Generate narrative explanation for a transaction
- */
-export const getNarrativeExplanation = async (payload) => {
-  try {
-    const res = await axios.post(`${ML_SERVICE_URL}/explain/narrative`, payload);
-    return res.data;
-  } catch (err) {
-    console.error("Narrative explanation error:", err.message);
-    return { error: err.message };
-  }
-};
-
-/**
- * Get analytics summary from ML service logs
- */
-export const getMLAnalytics = async () => {
-  try {
-    const res = await axios.get(`${ML_SERVICE_URL}/analytics/summary`);
-    return res.data;
-  } catch (err) {
-    console.error("ML analytics error:", err.message);
-    return { error: err.message };
-  }
-};
-
-/**
- * Champion-Challenger A/B model comparison
- */
-export const compareModels = async (payload) => {
-  try {
-    const res = await axios.post(`${ML_SERVICE_URL}/predict/compare`, payload);
-    return res.data;
-  } catch (err) {
-    console.error("A/B compare error:", err.message);
     return { error: err.message };
   }
 };

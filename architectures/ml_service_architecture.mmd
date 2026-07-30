@@ -1,0 +1,35 @@
+flowchart TD
+
+    A["Client / Backend"]
+
+    B["API Layer<br/>(FastAPI)"]
+
+    C["Configuration"]
+
+    D["Feature Engineering & Data Pipeline"]
+
+    E["Model Inference<br/>(LightGBM / Logistic Regression)"]
+
+    F["Probability Calibration"]
+
+    G["Decision Engine"]
+
+    H["JSON Response"]
+
+    A -->|HTTP Request| B
+
+    B -->|Load Settings| C
+
+    B -->|Raw Transaction| D
+
+    D -->|Engineered Features| E
+
+    E -->|Raw Fraud Probability| F
+
+    F -->|Calibrated Risk Score| G
+
+    E -->|Model Insights| G
+
+    G -->|Approve / Review / Decline| H
+
+    H -->|HTTP Response| A

@@ -37,7 +37,7 @@ api.interceptors.response.use(
             refreshToken,
           });
 
-          const { accessToken } = response.data;
+          const { accessToken } = response.data.tokens;
           const newTokens = { accessToken, refreshToken };
           localStorage.setItem('tokens', JSON.stringify(newTokens));
 
@@ -55,55 +55,9 @@ api.interceptors.response.use(
   }
 );
 
-// ===== AUTH ENDPOINTS =====
-export const authLogin = (email, password) =>
-  api.post("/auth/login", { email, password });
-
-export const authLogout = () =>
-  api.post("/auth/logout");
-
-export const authRefresh = (refreshToken) =>
-  api.post("/auth/refresh", { refreshToken });
-
-export const getAuthProfile = () =>
-  api.get("/auth/profile");
-
-// ===== TRANSACTION ENDPOINTS =====
-export const getTransactions = (params = {}) => 
-  api.get("/transactions", { params });
-
-export const createTransaction = (data) => 
-  api.post("/transactions", data);
-
-export const submitFeedback = (transactionId, feedback) =>
-  api.post(`/transactions/${transactionId}/feedback`, feedback);
-
-export const getPendingReviews = () =>
-  api.get("/transactions/review/pending");
-
-export const getTransactionStats = () =>
-  api.get("/transactions/stats/summary");
-
-// ML Model APIs
+// ===== ML Model APIs =====
 export const getMLHealth = () =>
   api.get("/ml/health");
-
-export const getDriftStatus = () =>
-  api.get("/ml/drift");
-
-export const getModelInfo = () =>
-  api.get("/ml/model-info");
-
-export const getFeedbackSummary = () =>
-  api.get("/ml/feedback-summary");
-
-// Narrative explanation
-export const getNarrativeExplanation = (payload) =>
-  api.post("/ml/narrative", payload);
-
-// Analytics
-export const getMLAnalytics = () =>
-  api.get("/ml/analytics");
 
 // Simulator
 export const startSimulation = (config) =>
@@ -122,6 +76,9 @@ export const sendSingleTransaction = (fraud = false) =>
 export const exportCSV = () =>
   api.get("/transactions/export/csv", { responseType: "blob" });
 
-// A/B Model Comparison
-export const compareModels = (txData) =>
-  api.post("/ml/compare", txData);
+export const importTransactionsFile = (file) => {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  return api.post("/transactions/import", formData);
+};

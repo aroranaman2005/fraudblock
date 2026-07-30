@@ -1,0 +1,52 @@
+flowchart TD
+    Client(["👤 Client / Postman"])
+    Client --> LOGIN & REGISTER & REFRESH & LOGOUT & PROFILE
+    subgraph LOGIN ["POST /api/auth/login  🌐 Public"]
+        direction TB
+        L1{"email & password\nprovided?"} -->|No| L1E["❌ 400"]
+        L1 -->|Yes| L2{"User exists?"}
+        L2 -->|No| L2E["❌ 401"]
+        L2 -->|Yes| L3{"Account locked?"}
+        L3 -->|Yes| L3E["❌ 403 + retryAfter"]
+        L3 -->|No| L4{"Account active?"}
+        L4 -->|No| L4E["❌ 403"]
+        L4 -->|Yes| L5{"Password valid?"}
+        L5 -->|No| L5A["Increment failedAttempts"]
+        L5A --> L5B{"≥ 5 fails?"}
+        L5B -->|Yes| L5C["❌ 403 · Lock account"]
+        L5B -->|No| L5D["❌ 401 + attemptsRemaining"]
+        L5 -->|Yes| L6["Reset attempts · lastLogin\nGenerate accessToken + refreshToken\nCreate Session in DB"]
+        L6 --> L6S["✅ 200 · tokens + user + permissions"]
+    end
+    subgraph REGISTER ["POST /api/auth/register  🔒 Admin JWT"]
+        direction TB
+        R0{"Valid JWT + admin role?"} -->|No| R0E["❌ 401/403"]
+        R0 -->|Yes| R1{"Required fields?"}
+        R1 -->|No| R1E["❌ 400"]
+        R1 -->|Yes| R2{"Password strength?"}
+        R2 -->|No| R2E["❌ 400 + errors list"]
+        R2 -->|Yes| R3{"Email/username taken?"}
+        R3 -->|Yes| R3E["❌ 409"]
+        R3 -->|No| R4{"roleId valid?"}
+        R4 -->|No| R4E["❌ 400"]
+        R4 -->|Yes| R5["Hash password · Create User · Log action"]
+        R5 --> R5S["✅ 201 · User created"]
+    end
+    subgraph REFRESH ["POST /api/auth/refresh  🌐 Public"]
+        direction TB
+        RF1{"refreshToken provided?"} -->|No| RF1E["❌ 400"]
+        RF1 -->|Yes| RF2{"JWT signature valid?"}
+        RF2 -->|No| RF2E["❌ 401"]
+        RF2 -->|Yes| RF3{"Session in DB & not revoked?"}
+        RF3 -->|No| RF3E["❌ 401"]
+        RF3 -->|Yes| RF4["Generate new accessToken"]
+        RF4 --> RF4S["✅ 200 · new accessToken"]
+    end
+    subgraph LOGOUT ["POST /api/auth/logout  🔒 Any JWT"]
+        LO1{"refreshToken in body?"} -->|Yes| LO2["Revoke that session"]
+        LO1 -->|No| LO3["Revoke ALL sessions"]
+        LO2 & LO3 --> LO4["✅ 200 · Logout successful"]
+    end
+    subgraph PROFILE ["GET /api/auth/profile  🔒 Any JWT"]
+        PR1["Fetch user + role + permissions"] --> PR2["✅ 200 · Full profile"]
+    end

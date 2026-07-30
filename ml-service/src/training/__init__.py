@@ -1,9 +1,9 @@
 """
 Training Module
 ================
-Production training pipeline for fraud detection models.
+Training pipeline for fraud detection models.
 """
 
-from .train_production import ProductionTrainingPipeline
+from .train import train
 
-__all__ = ["ProductionTrainingPipeline"]
+__all__ = ["train"]

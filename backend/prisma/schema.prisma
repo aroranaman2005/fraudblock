@@ -18,7 +18,7 @@ datasource db {
 model Role {
   id          Int         @id @default(autoincrement())
   name        String      @unique @db.VarChar(50)
-  description String?     @db.Text
+  description String?     @db.Textww
   users       User[]
   permissions RolePermission[]
   registrationRequests RegistrationRequest[]
@@ -242,6 +242,14 @@ model Transaction {
   new_balance         Float
   location            String
   tr_type             String
+  
+  // Contextual Features
+  is_new_device       Int?      @default(0)
+  country_risk        Float?    @default(0.0)
+  login_age_hours     Float?    @default(0.0)
+  num_failed_logins   Int?      @default(0)
+  is_first_recipient  Int?      @default(0)
+  channel             String?   @default("web")
   
   // ML Prediction Results
   fraud               Boolean

@@ -3,20 +3,12 @@ import Navbar from "../components/Navbar";
 import SummaryCard from "../components/SummaryCard";
 import FraudAlert from "../components/FraudAlert";
 import TransactionTable from "../components/TransactionTable";
-import TransactionReview from "../components/TransactionReview";
 import ModelHealthCard from "../components/ModelHealthCard";
-import RiskGauge from "../components/RiskGauge";
 import FraudPieChart from "../charts/FraudPieChart";
 import RiskDistributionChart from "../charts/RiskDistributionChart";
 import ConsentManagementPanel from "../components/ConsentManagementPanel";
 import RegistrationRequestsPanel from "../components/RegistrationRequestsPanel";
-import {
-  HourlyFraudChart,
-  TypeFraudChart,
-  ProbDistributionChart,
-  VelocityChart,
-} from "../charts/AnalyticsCharts";
-import ABTestingPanel from "../components/ABTestingPanel";
+import { VelocityChart } from "../charts/AnalyticsCharts";
 import CaseFile from "../components/CaseFile";
 import { socket } from "../websocket";
 import { useAuth } from "../context/AuthContext";
@@ -24,11 +16,10 @@ import {
   api,
   startSimulation,
   stopSimulation,
+  getSimulationStatus,
   sendSingleTransaction,
   exportCSV,
-  getMLAnalytics,
-  getNarrativeExplanation,
-  compareModels,
+  importTransactionsFile,
 } from "../api";
 
 const Dashboard = () => {
@@ -36,13 +27,11 @@ const Dashboard = () => {
   // ── Core state ──────────────────────────────────────────────────────────
   const [transactions, setTransactions] = useState([]);
   const [fraudAlerts, setFraudAlerts] = useState([]);
-  const [pendingReviews, setPendingReviews] = useState([]);
   const [total, setTotal] = useState(0);
   const [fraudCount, setFraudCount] = useState(0);
   const [modelHealth, setModelHealth] = useState(null);
   const [stats, setStats] = useState(null);
   const [activeTab, setActiveTab] = useState("dashboard");
-  const [selectedTransaction, setSelectedTransaction] = useState(null);
   const [darkMode, setDarkMode] = useState(() => {
     const saved = localStorage.getItem("darkMode");
     return saved ? JSON.parse(saved) : false;
@@ -62,13 +51,11 @@ const Dashboard = () => {
   const [velocityData, setVelocityData] = useState([]);
   const velocityRef = useRef({ total: 0, fraud: 0, tick: 0 });
 
-  // ── Analytics state ───────────────────────────────────────────────────────
-  const [analyticsData, setAnalyticsData] = useState(null);
-  const [analyticsLoading, setAnalyticsLoading] = useState(false);
-
-  // ── Narrative state ───────────────────────────────────────────────────────
-  const [narrative, setNarrative] = useState(null);
-  const [narrativeLoading, setNarrativeLoading] = useState(false);
+  // ── Bulk file screening state ───────────────────────────────────────────
+  const [bulkFile, setBulkFile] = useState(null);
+  const [bulkImportLoading, setBulkImportLoading] = useState(false);
+  const [bulkImportResult, setBulkImportResult] = useState(null);
+  const [bulkImportError, setBulkImportError] = useState("");
 
   // ── Case File state ───────────────────────────────────────────────────────
   const [caseFileTx, setCaseFileTx] = useState(null);
@@ -98,7 +85,7 @@ const Dashboard = () => {
     loadTransactions();
     loadModelHealth();
     loadStats();
-    loadPendingReviews();
+    loadSimulationStatus();
 
     // Real-time events
     socket.on("new_transaction", (tx) => {
@@ -110,25 +97,12 @@ const Dashboard = () => {
         setFraudCount((prev) => prev + 1);
         setFraudAlerts((prev) => [tx, ...prev].slice(0, 15));
         velocityRef.current.fraud += 1;
-        if (tx.risk_level === "critical" || tx.risk_level === "high") {
-          setPendingReviews((prev) => [tx, ...prev]);
-        }
       }
-    });
-
-    socket.on("transaction_reviewed", (data) => {
-      setPendingReviews((prev) => prev.filter((tx) => tx.id !== data.id));
-      setTransactions((prev) =>
-        prev.map((tx) =>
-          tx.id === data.id
-            ? { ...tx, analyst_reviewed: true, analyst_label: data.analyst_label }
-            : tx
-        )
-      );
     });
 
     socket.on("simulation_stats", (s) => {
       setSimStats(s);
+      if (s.isRunning !== undefined) setSimRunning(s.isRunning);
     });
 
     socket.on("simulation_stopped", (s) => {
@@ -142,7 +116,6 @@ const Dashboard = () => {
 
     return () => {
       socket.off("new_transaction");
-      socket.off("transaction_reviewed");
       socket.off("simulation_stats");
       socket.off("simulation_stopped");
       socket.off("simulation_started");
@@ -180,72 +153,24 @@ const Dashboard = () => {
     }
   };
 
-  const loadPendingReviews = async () => {
-    try {
-      const res = await api.get("/transactions/review/pending");
-      setPendingReviews(res.data);
-    } catch (e) {
-      console.error("Error loading reviews:", e);
-    }
-  };
-
-  const loadAnalytics = useCallback(async () => {
-    setAnalyticsLoading(true);
-    try {
-      const res = await getMLAnalytics();
-      setAnalyticsData(res.data);
-    } catch (e) {
-      console.error("Analytics error:", e);
-    } finally {
-      setAnalyticsLoading(false);
-    }
-  }, []);
-
-  useEffect(() => {
-    if (activeTab === "analytics") loadAnalytics();
-  }, [activeTab, loadAnalytics]);
-
-  // ── Review handler ────────────────────────────────────────────────────────
-  const handleReviewSubmit = async (transactionId, feedback) => {
-    try {
-      await api.post(`/transactions/${transactionId}/feedback`, feedback);
-      setSelectedTransaction(null);
-      setNarrative(null);
-      loadPendingReviews();
-    } catch (e) {
-      console.error("Error submitting feedback:", e);
-    }
-  };
-
-  // ── Narrative explanation ─────────────────────────────────────────────────
-  const loadNarrative = async (tx) => {
-    setNarrativeLoading(true);
-    setNarrative(null);
-    try {
-      const res = await getNarrativeExplanation({
-        amount: tx.amount,
-        type: tx.tr_type,
-        oldbalanceOrg: tx.old_balance,
-        newbalanceOrig: tx.new_balance,
-        oldbalanceDest: tx.oldbalanceDest || 0,
-        newbalanceDest: tx.newbalanceDest || 0,
-        fraud_probability: tx.probability,
-        risk_level: tx.risk_level,
-        step: tx.step || 1,
-      });
-      setNarrative(res.data);
-    } catch (e) {
-      console.error("Narrative error:", e);
-    } finally {
-      setNarrativeLoading(false);
-    }
-  };
-
   // ── Simulator controls ────────────────────────────────────────────────────
+  const loadSimulationStatus = async () => {
+    try {
+      const res = await getSimulationStatus();
+      if (res.data?.isRunning) {
+        setSimRunning(true);
+        setSimStats(res.data);
+      }
+    } catch (e) {
+      // Simulator status endpoint not critical
+    }
+  };
+
   const handleStartSim = async () => {
     try {
-      await startSimulation({ speed: simSpeed, fraud_rate: simFraudRate });
+      const res = await startSimulation({ speed: simSpeed, fraud_rate: simFraudRate });
       setSimRunning(true);
+      if (res.data?.stats) setSimStats(res.data.stats);
     } catch (e) {
       console.error("Error starting simulation:", e);
     }
@@ -283,18 +208,53 @@ const Dashboard = () => {
     }
   };
 
+  const handleDownloadTemplate = () => {
+    const templateRows = [
+      [
+        "customer_id",
+        "amount",
+        "old_balance",
+        "new_balance",
+        "location",
+        "type",
+        "step",
+        "oldbalanceDest",
+        "newbalanceDest",
+      ],
+      ["1001", "250000", "250000", "0", "US", "TRANSFER", "1", "0", "0"],
+      ["1002", "98000", "100000", "2000", "US", "CASH_OUT", "2", "0", "0"],
+    ];
+
+    const csv = templateRows.map((row) => row.join(",")).join("\n");
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = window.URL.createObjectURL(blob);
+    const a = document.createElement("a");
+    a.href = url;
+    a.download = "fraudblock_csv_template.csv";
+    a.click();
+    window.URL.revokeObjectURL(url);
+  };
+
+  const handleBulkImport = async () => {
+    if (!bulkFile) return;
+
+    setBulkImportLoading(true);
+    setBulkImportError("");
+
+    try {
+      const res = await importTransactionsFile(bulkFile);
+      setBulkImportResult(res.data);
+    } catch (e) {
+      setBulkImportError(e.response?.data?.message || e.message || "Bulk import failed");
+    } finally {
+      setBulkImportLoading(false);
+    }
+  };
+
   // ── Tab config ────────────────────────────────────────────────────────────
   const tabs = [
     { id: "dashboard", label: "Dashboard", icon: "📊" },
-    {
-      id: "review",
-      label: "Review Queue",
-      icon: "🔍",
-      badge: pendingReviews.length,
-    },
     { id: "simulate", label: "Simulate", icon: "⚡", badge: simRunning ? "LIVE" : null },
-    { id: "abtest", label: "A/B Testing", icon: "🔬" },
-    { id: "analytics", label: "Analytics", icon: "📈" },
     { id: "model", label: "Model Health", icon: "🤖" },
     ...(user?.role?.name === 'admin' ? [
       { id: "registrations", label: "User Registrations", icon: "👥" },
@@ -352,7 +312,7 @@ const Dashboard = () => {
         {activeTab === "dashboard" && (
           <>
             {/* Summary Cards */}
-            <div className="grid grid-cols-2 md:grid-cols-3 lg:grid-cols-5 gap-4 mb-6">
+            <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-6">
               <SummaryCard title="Total Transactions" value={total} icon="📊" darkMode={darkMode} />
               <SummaryCard title="Fraudulent" value={fraudCount} icon="🚨" darkMode={darkMode} />
               <SummaryCard
@@ -361,7 +321,6 @@ const Dashboard = () => {
                 icon="📈"
                 darkMode={darkMode}
               />
-              <SummaryCard title="Pending Review" value={pendingReviews.length} icon="⏳" darkMode={darkMode} />
               <SummaryCard
                 title="Avg Risk Score"
                 value={
@@ -402,6 +361,122 @@ const Dashboard = () => {
               <VelocityChart data={velocityData} darkMode={darkMode} />
             </div>
 
+            {/* Bulk File Screening */}
+            <div className={`${card} mb-6`}>
+              <div className="flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+                <div>
+                  <h3 className={`text-lg font-semibold ${dm("text-gray-800", "text-white")}`}>
+                    Bulk File Screening
+                  </h3>
+                  <p className={`text-sm mt-1 ${dm("text-gray-500", "text-gray-400")}`}>
+                    Upload a CSV or Excel file and scan every row for fraud.
+                  </p>
+                </div>
+                <div className="flex flex-col gap-3 w-full lg:w-auto lg:min-w-90">
+                  <input
+                    type="file"
+                    accept=".csv,.xlsx,.xls"
+                    onChange={(e) => setBulkFile(e.target.files?.[0] || null)}
+                    className={`block w-full text-sm rounded-lg border ${dm("border-gray-300 bg-white text-gray-700", "border-gray-600 bg-gray-900 text-gray-200")} file:mr-4 file:rounded-md file:border-0 file:bg-blue-600 file:px-4 file:py-2 file:text-white hover:file:bg-blue-700`}
+                  />
+                  <div className="flex gap-2">
+                    <button
+                      onClick={handleDownloadTemplate}
+                      className="flex-1 px-4 py-2 bg-slate-700 hover:bg-slate-800 text-white text-sm font-medium rounded-lg transition-colors shadow"
+                    >
+                      Download Template
+                    </button>
+                    <button
+                      onClick={handleBulkImport}
+                      disabled={!bulkFile || bulkImportLoading}
+                      className="flex-1 px-4 py-2 bg-blue-600 hover:bg-blue-700 disabled:bg-blue-300 text-white text-sm font-medium rounded-lg transition-colors shadow"
+                    >
+                      {bulkImportLoading ? "Scanning file..." : "Scan File"}
+                    </button>
+                  </div>
+                </div>
+              </div>
+
+              {bulkImportError && (
+                <div className="mt-4 p-3 rounded-lg bg-red-50 border border-red-200 text-red-700 text-sm">
+                  {bulkImportError}
+                </div>
+              )}
+
+              {bulkImportResult && (
+                <div className="mt-6 space-y-4">
+                  <div className="grid grid-cols-2 md:grid-cols-4 gap-3">
+                    <div className={`p-3 rounded-lg ${dm("bg-gray-50", "bg-gray-700")}`}>
+                      <div className={`text-xs ${dm("text-gray-500", "text-gray-400")}`}>Rows</div>
+                      <div className={`text-xl font-bold ${dm("text-gray-800", "text-white")}`}>{bulkImportResult.total_rows || 0}</div>
+                    </div>
+                    <div className={`p-3 rounded-lg ${dm("bg-gray-50", "bg-gray-700")}`}>
+                      <div className={`text-xs ${dm("text-gray-500", "text-gray-400")}`}>Processed</div>
+                      <div className={`text-xl font-bold ${dm("text-gray-800", "text-white")}`}>{bulkImportResult.processed_rows || 0}</div>
+                    </div>
+                    <div className={`p-3 rounded-lg ${dm("bg-gray-50", "bg-gray-700")}`}>
+                      <div className={`text-xs ${dm("text-gray-500", "text-gray-400")}`}>Frauds Found</div>
+                      <div className={`text-xl font-bold text-red-500`}>{bulkImportResult.fraud_count || 0}</div>
+                    </div>
+                    <div className={`p-3 rounded-lg ${dm("bg-gray-50", "bg-gray-700")}`}>
+                      <div className={`text-xs ${dm("text-gray-500", "text-gray-400")}`}>Errors</div>
+                      <div className={`text-xl font-bold ${bulkImportResult.errors?.length ? "text-amber-500" : dm("text-gray-800", "text-white")}`}>
+                        {bulkImportResult.errors?.length || 0}
+                      </div>
+                    </div>
+                  </div>
+
+                  {bulkImportResult.frauds?.length > 0 ? (
+                    <div className={`overflow-x-auto rounded-lg border ${dm("border-gray-200", "border-gray-700")}`}>
+                      <table className="min-w-full text-sm">
+                        <thead className={dm("bg-gray-50 text-gray-600", "bg-gray-800 text-gray-300")}>
+                          <tr>
+                            <th className="px-4 py-3 text-left">Row</th>
+                            <th className="px-4 py-3 text-left">Customer</th>
+                            <th className="px-4 py-3 text-left">Amount</th>
+                            <th className="px-4 py-3 text-left">Probability</th>
+                            <th className="px-4 py-3 text-left">Threshold</th>
+                            <th className="px-4 py-3 text-left">Risk</th>
+                            <th className="px-4 py-3 text-left">Action</th>
+                          </tr>
+                        </thead>
+                        <tbody className={dm("bg-white text-gray-700", "bg-gray-900 text-gray-200")}>
+                          {bulkImportResult.frauds.map((fraud) => (
+                            <tr key={`${fraud.row_number}-${fraud.transaction_id}`} className={dm("border-t border-gray-100", "border-t border-gray-800")}>
+                              <td className="px-4 py-3">{fraud.row_number}</td>
+                              <td className="px-4 py-3">{fraud.customer_id}</td>
+                              <td className="px-4 py-3">${Number(fraud.amount || 0).toLocaleString()}</td>
+                              <td className="px-4 py-3">{((fraud.probability || 0) * 100).toFixed(1)}%</td>
+                              <td className="px-4 py-3">{Number(fraud.threshold || 0).toFixed(3)}</td>
+                              <td className="px-4 py-3 capitalize">{fraud.risk_level || "unknown"}</td>
+                              <td className="px-4 py-3 capitalize">{fraud.recommended_action || "review"}</td>
+                            </tr>
+                          ))}
+                        </tbody>
+                      </table>
+                    </div>
+                  ) : (
+                    <div className={`p-4 rounded-lg text-sm ${dm("bg-green-50 text-green-700", "bg-green-900/20 text-green-300")}`}>
+                      No frauds were flagged in this file.
+                    </div>
+                  )}
+
+                  {bulkImportResult.errors?.length > 0 && (
+                    <div className={`p-4 rounded-lg ${dm("bg-yellow-50 border border-yellow-200", "bg-yellow-900/20 border border-yellow-800")}`}>
+                      <h4 className={`font-semibold mb-2 ${dm("text-yellow-700", "text-yellow-300")}`}>Row Errors</h4>
+                      <div className="space-y-1 text-sm">
+                        {bulkImportResult.errors.slice(0, 8).map((error, index) => (
+                          <div key={`${error.row_number}-${index}`} className={dm("text-yellow-800", "text-yellow-200")}>
+                            Row {error.row_number}: {error.message}
+                          </div>
+                        ))}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              )}
+            </div>
+
             {/* Fraud Alerts */}
             <div className="mb-6">
               <div className="flex justify-between items-center mb-4">
@@ -421,11 +496,6 @@ const Dashboard = () => {
                     <FraudAlert
                       key={tx.id}
                       tx={tx}
-                      onReview={() => {
-                        setSelectedTransaction(tx);
-                        setActiveTab("review");
-                        loadNarrative(tx);
-                      }}
                       onInvestigate={() => setCaseFileTx(tx)}
                     />
                   ))
@@ -440,144 +510,6 @@ const Dashboard = () => {
             {/* Transaction Table */}
             <TransactionTable transactions={transactions} darkMode={darkMode} onInvestigate={(tx) => setCaseFileTx(tx)} />
           </>
-        )}
-
-        {/* ═══════════════════════════════════════════════════════
-            REVIEW QUEUE TAB
-        ═══════════════════════════════════════════════════════ */}
-        {activeTab === "review" && (
-          <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
-            {/* Pending list */}
-            <div className="lg:col-span-1">
-              <h2 className={`text-lg font-bold mb-4 ${dm("text-gray-800", "text-white")}`}>
-                Pending Reviews ({pendingReviews.length})
-              </h2>
-              <div className="space-y-3 max-h-[70vh] overflow-y-auto pr-1">
-                {pendingReviews.length === 0 ? (
-                  <div className={`p-6 rounded-xl text-center ${dm("bg-white text-gray-500", "bg-gray-800 text-gray-400")}`}>
-                    No pending reviews ✅
-                  </div>
-                ) : (
-                  pendingReviews.map((tx) => (
-                    <div
-                      key={tx.id}
-                      onClick={() => {
-                        setSelectedTransaction(tx);
-                        loadNarrative(tx);
-                      }}
-                      className={`rounded-xl p-4 cursor-pointer border-2 transition-all ${
-                        selectedTransaction?.id === tx.id
-                          ? "border-blue-500 bg-blue-50 dark:bg-blue-900/20"
-                          : dm(
-                              "bg-white border-gray-200 hover:border-blue-300 hover:shadow",
-                              "bg-gray-800 border-gray-700 hover:border-blue-500"
-                            )
-                      }`}
-                    >
-                      <div className="flex justify-between items-start">
-                        <div>
-                          <p className={`font-semibold text-sm ${dm("text-gray-800", "text-white")}`}>
-                            Tx #{tx.id} — Customer {tx.customer_id}
-                          </p>
-                          <p className={`text-xs mt-0.5 ${dm("text-gray-500", "text-gray-400")}`}>
-                            {tx.tr_type} · ${tx.amount?.toLocaleString()}
-                          </p>
-                        </div>
-                        <span className={`px-2 py-0.5 text-xs font-bold rounded-full ${
-                          tx.risk_level === "critical" ? "bg-red-600 text-white" :
-                          tx.risk_level === "high" ? "bg-orange-500 text-white" :
-                          "bg-yellow-400 text-gray-900"
-                        }`}>
-                          {tx.risk_level?.toUpperCase()}
-                        </span>
-                      </div>
-                      <div className="mt-2 flex items-center gap-2">
-                        <div className="flex-1 bg-gray-200 dark:bg-gray-700 rounded-full h-1.5">
-                          <div
-                            className="h-1.5 rounded-full bg-red-500"
-                            style={{ width: `${(tx.probability || 0) * 100}%` }}
-                          />
-                        </div>
-                        <span className="text-xs font-mono text-red-500 font-bold">
-                          {((tx.probability || 0) * 100).toFixed(1)}%
-                        </span>
-                      </div>
-                    </div>
-                  ))
-                )}
-              </div>
-            </div>
-
-            {/* Review panel */}
-            <div className="lg:col-span-2 space-y-4">
-              {selectedTransaction ? (
-                <>
-                  {/* Risk Gauge + Narrative */}
-                  <div className={`${card} flex flex-col md:flex-row gap-6 items-start`}>
-                    <div className="shrink-0">
-                      <RiskGauge
-                        probability={selectedTransaction.probability || 0}
-                        size={150}
-                        darkMode={darkMode}
-                      />
-                    </div>
-                    <div className="flex-1">
-                      <h3 className={`font-bold text-lg mb-2 ${dm("text-gray-800", "text-white")}`}>
-                        AI Explanation
-                      </h3>
-                      {narrativeLoading ? (
-                        <div className="animate-pulse space-y-2">
-                          <div className={`h-3 rounded w-full ${dm("bg-gray-200", "bg-gray-700")}`} />
-                          <div className={`h-3 rounded w-5/6 ${dm("bg-gray-200", "bg-gray-700")}`} />
-                          <div className={`h-3 rounded w-4/5 ${dm("bg-gray-200", "bg-gray-700")}`} />
-                        </div>
-                      ) : narrative ? (
-                        <div>
-                          <p className={`text-sm leading-relaxed ${dm("text-gray-700", "text-gray-300")}`}>
-                            {narrative.narrative}
-                          </p>
-                          {narrative.reasons_list?.length > 0 && (
-                            <div className="mt-3">
-                              <p className={`text-xs font-semibold uppercase tracking-wide mb-1 ${dm("text-gray-500", "text-gray-400")}`}>
-                                Key Factors
-                              </p>
-                              <ul className="space-y-1">
-                                {narrative.reasons_list.map((r, i) => (
-                                  <li key={i} className={`text-xs flex items-start gap-1.5 ${dm("text-gray-600", "text-gray-400")}`}>
-                                    <span className="text-red-500 shrink-0 mt-0.5">▲</span>
-                                    {r}
-                                  </li>
-                                ))}
-                              </ul>
-                            </div>
-                          )}
-                        </div>
-                      ) : (
-                        <p className={`text-sm ${dm("text-gray-500", "text-gray-400")}`}>
-                          Select a transaction to load explanation.
-                        </p>
-                      )}
-                    </div>
-                  </div>
-
-                  <TransactionReview
-                    transaction={selectedTransaction}
-                    onSubmit={handleReviewSubmit}
-                    onCancel={() => {
-                      setSelectedTransaction(null);
-                      setNarrative(null);
-                    }}
-                    darkMode={darkMode}
-                  />
-                </>
-              ) : (
-                <div className={`rounded-xl shadow-md p-12 text-center ${dm("bg-white text-gray-500", "bg-gray-800 text-gray-400")}`}>
-                  <div className="text-5xl mb-4">🔍</div>
-                  <p className="font-medium">Select a transaction from the left to review it</p>
-                </div>
-              )}
-            </div>
-          </div>
         )}
 
         {/* ═══════════════════════════════════════════════════════
@@ -767,156 +699,6 @@ const Dashboard = () => {
         )}
 
         {/* ═══════════════════════════════════════════════════════
-            A/B TESTING TAB
-        ═══════════════════════════════════════════════════════ */}
-        {activeTab === "abtest" && (
-          <ABTestingPanel darkMode={darkMode} transactions={transactions} />
-        )}
-
-        {/* ═══════════════════════════════════════════════════════
-            ANALYTICS TAB
-        ═══════════════════════════════════════════════════════ */}
-        {activeTab === "analytics" && (
-          <div className="space-y-6">
-            <div className="flex justify-between items-center">
-              <h2 className={`text-xl font-bold ${dm("text-gray-800", "text-white")}`}>
-                Advanced Analytics
-              </h2>
-              <div className="flex gap-3">
-                <button
-                  onClick={loadAnalytics}
-                  className={`px-4 py-2 rounded-lg text-sm font-medium transition-colors ${dm(
-                    "bg-white border border-gray-200 text-gray-700 hover:bg-gray-50",
-                    "bg-gray-800 border-gray-700 text-gray-300 hover:bg-gray-700"
-                  )}`}
-                >
-                  🔄 Refresh
-                </button>
-                <button
-                  onClick={handleExportCSV}
-                  className="px-4 py-2 bg-green-600 hover:bg-green-700 text-white text-sm font-medium rounded-lg"
-                >
-                  ⬇ Export CSV
-                </button>
-              </div>
-            </div>
-
-            {analyticsLoading ? (
-              <div className={`p-16 text-center rounded-xl ${dm("bg-white", "bg-gray-800")}`}>
-                <div className="text-4xl mb-3 animate-spin">⚙️</div>
-                <p className={dm("text-gray-500", "text-gray-400")}>Loading analytics...</p>
-              </div>
-            ) : analyticsData ? (
-              <>
-                {/* KPI Row */}
-                <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                  {[
-                    {
-                      label: "Total (ML Logs)",
-                      value: analyticsData.total_predictions?.toLocaleString() || "0",
-                      icon: "📦",
-                    },
-                    {
-                      label: "Fraud Detected",
-                      value: analyticsData.fraud_total?.toLocaleString() || "0",
-                      icon: "🚨",
-                    },
-                    {
-                      label: "ML Fraud Rate",
-                      value: `${((analyticsData.fraud_rate || 0) * 100).toFixed(2)}%`,
-                      icon: "📉",
-                    },
-                    {
-                      label: "Avg Probability",
-                      value: `${((analyticsData.avg_probability || 0) * 100).toFixed(1)}%`,
-                      icon: "🎯",
-                    },
-                  ].map((k) => (
-                    <div key={k.label} className={card}>
-                      <div className="flex justify-between">
-                        <div>
-                          <p className={`text-xs font-medium ${dm("text-gray-500", "text-gray-400")}`}>
-                            {k.label}
-                          </p>
-                          <p className={`text-2xl font-black mt-1 ${dm("text-gray-800", "text-white")}`}>
-                            {k.value}
-                          </p>
-                        </div>
-                        <span className="text-xl">{k.icon}</span>
-                      </div>
-                    </div>
-                  ))}
-                </div>
-
-                {/* Charts row 1 */}
-                <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-                  <div className={card}>
-                    <h3 className={`font-semibold mb-4 ${dm("text-gray-800", "text-white")}`}>
-                      Fraud by Hour of Day
-                    </h3>
-                    <HourlyFraudChart
-                      data={analyticsData.hourly_distribution || []}
-                      darkMode={darkMode}
-                    />
-                  </div>
-                  <div className={card}>
-                    <h3 className={`font-semibold mb-4 ${dm("text-gray-800", "text-white")}`}>
-                      Fraud Rate by Transaction Type
-                    </h3>
-                    <TypeFraudChart
-                      data={analyticsData.type_breakdown || []}
-                      darkMode={darkMode}
-                    />
-                  </div>
-                </div>
-
-                {/* Charts row 2 */}
-                <div className={card}>
-                  <h3 className={`font-semibold mb-4 ${dm("text-gray-800", "text-white")}`}>
-                    Fraud Probability Distribution
-                  </h3>
-                  <ProbDistributionChart
-                    data={analyticsData.probability_distribution || []}
-                    darkMode={darkMode}
-                  />
-                </div>
-              </>
-            ) : (
-              <div className={`p-12 text-center rounded-xl ${dm("bg-white text-gray-500", "bg-gray-800 text-gray-400")}`}>
-                <p>No ML prediction logs found yet. Run the simulation to generate data.</p>
-              </div>
-            )}
-
-            {/* Live Session Analytics (from DB) */}
-            <div className={card}>
-              <h3 className={`font-semibold mb-4 ${dm("text-gray-800", "text-white")}`}>
-                Current Session Summary
-              </h3>
-              <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                {[
-                  { label: "Total Transactions", value: total },
-                  { label: "Fraud Detected", value: fraudCount },
-                  { label: "Fraud Rate", value: `${((fraudCount / (total || 1)) * 100).toFixed(2)}%` },
-                  {
-                    label: "Review Backlog",
-                    value: pendingReviews.length,
-                  },
-                ].map((s) => (
-                  <div key={s.label} className={`p-4 rounded-lg ${dm("bg-gray-50", "bg-gray-700/50")}`}>
-                    <p className={`text-xs font-medium ${dm("text-gray-500", "text-gray-400")}`}>
-                      {s.label}
-                    </p>
-                    <p className={`text-2xl font-black mt-1 ${dm("text-gray-900", "text-white")}`}>
-                      {s.value}
-                    </p>
-                  </div>
-                ))}
-              </div>
-            </div>
-          </div>
-        )}
-
-        {/* ═══════════════════════════════════════════════════════
             MODEL HEALTH TAB
         ═══════════════════════════════════════════════════════ */}
         {activeTab === "model" && (
@@ -935,7 +717,6 @@ const Dashboard = () => {
                     "Fraud Rate",
                     `${((fraudCount / (total || 1)) * 100).toFixed(2)}%`,
                   ],
-                  ["Pending Reviews", pendingReviews.length],
                   [
                     "Avg Risk Score",
                     transactions.length > 0
@@ -944,14 +725,6 @@ const Dashboard = () => {
                   ],
                   ["Model Version", modelHealth?.model_version || "—"],
                   ["ML Service Status", modelHealth?.status || "—"],
-                  [
-                    "Drift Status",
-                    modelHealth?.drift_status === "healthy"
-                      ? "✅ Healthy"
-                      : modelHealth?.drift_status
-                      ? `⚠️ ${modelHealth.drift_status}`
-                      : "—",
-                  ],
                 ].map(([label, value]) => (
                   <div key={label} className="flex justify-between">
                     <span className={dm("text-gray-500", "text-gray-400")}>{label}</span>

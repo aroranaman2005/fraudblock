@@ -6,7 +6,7 @@ export const AuthContext = createContext();
 export const AuthProvider = ({ children }) => {
   const [user, setUser] = useState(null);
   const [tokens, setTokens] = useState(null);
-  const [isLoading, setIsLoading] = useState(false);
+  const [isLoading, setIsLoading] = useState(true); // true until localStorage check completes
   const [error, setError] = useState(null);
   const [isAuthenticated, setIsAuthenticated] = useState(false);
 
@@ -26,6 +26,8 @@ export const AuthProvider = ({ children }) => {
         localStorage.removeItem('user');
       }
     }
+    // Done checking — allow the app to render routes
+    setIsLoading(false);
   }, []);
 
   const login = useCallback(async (email, password) => {
@@ -131,7 +133,7 @@ export const AuthProvider = ({ children }) => {
         throw new Error('Invalid response from server');
       }
       const newTokens = {
-        accessToken: data.accessToken,
+        accessToken: data.tokens.accessToken,
         refreshToken: tokens.refreshToken, // Keep the same refresh token
       };
 

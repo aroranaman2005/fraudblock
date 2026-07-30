@@ -1,45 +1,13 @@
 import { useState } from "react";
 import RiskGauge from "./RiskGauge";
-import { getNarrativeExplanation } from "../api";
 
 const CaseFile = ({ transaction, onClose, darkMode }) => {
-  const [narrative, setNarrative] = useState(null);
-  const [loading, setLoading] = useState(false);
-  const [loaded, setLoaded] = useState(false);
-
   const dm = (l, d) => (darkMode ? d : l);
   const tx = transaction;
   if (!tx) return null;
 
   const prob = tx.probability || 0;
   const riskLevel = tx.risk_level || "unknown";
-
-  const loadNarrative = async () => {
-    if (loaded) return;
-    setLoading(true);
-    try {
-      const res = await getNarrativeExplanation({
-        amount: tx.amount,
-        type: tx.tr_type || tx.type,
-        oldbalanceOrg: tx.old_balance || 0,
-        newbalanceOrig: tx.new_balance || 0,
-        oldbalanceDest: tx.oldbalanceDest || 0,
-        newbalanceDest: tx.newbalanceDest || 0,
-        fraud_probability: prob,
-        risk_level: riskLevel,
-        step: tx.step || 1,
-      });
-      setNarrative(res.data);
-      setLoaded(true);
-    } catch (e) {
-      console.error("Narrative error:", e);
-    } finally {
-      setLoading(false);
-    }
-  };
-
-  // Auto-load narrative on mount
-  if (!loaded && !loading) loadNarrative();
 
   const riskColorMap = {
     critical: { bg: "bg-red-600", text: "text-white" },
@@ -103,7 +71,7 @@ const CaseFile = ({ transaction, onClose, darkMode }) => {
           {/* Top: Risk Gauge + Summary */}
           <div className="flex flex-col md:flex-row gap-6">
             <div className="flex justify-center">
-              <RiskGauge probability={prob} size={160} darkMode={darkMode} />
+              <RiskGauge probability={prob} threshold={tx.threshold} size={160} darkMode={darkMode} />
             </div>
             <div className="flex-1 grid grid-cols-2 gap-3">
               {[
@@ -157,48 +125,6 @@ const CaseFile = ({ transaction, onClose, darkMode }) => {
             </div>
           </div>
 
-          {/* AI Narrative */}
-          <div>
-            <h3 className={`text-sm font-bold uppercase tracking-wide mb-3 ${dm("text-gray-700", "text-gray-300")}`}>
-              AI Analysis
-            </h3>
-            <div className={`p-4 rounded-lg border ${dm("bg-blue-50 border-blue-200", "bg-blue-900/20 border-blue-800")}`}>
-              {loading ? (
-                <div className="animate-pulse space-y-2">
-                  <div className={`h-3 rounded w-full ${dm("bg-blue-100", "bg-blue-800")}`} />
-                  <div className={`h-3 rounded w-5/6 ${dm("bg-blue-100", "bg-blue-800")}`} />
-                  <div className={`h-3 rounded w-4/5 ${dm("bg-blue-100", "bg-blue-800")}`} />
-                </div>
-              ) : narrative ? (
-                <div>
-                  <p className={`text-sm leading-relaxed ${dm("text-gray-700", "text-gray-300")}`}>
-                    {narrative.narrative}
-                  </p>
-                  {narrative.key_factors?.length > 0 && (
-                    <div className="mt-3 flex flex-wrap gap-2">
-                      {narrative.key_factors.map(([name, weight, severity], i) => (
-                        <span
-                          key={i}
-                          className={`px-2 py-1 text-xs font-medium rounded-full ${
-                            severity === "high" ? dm("bg-red-100 text-red-700", "bg-red-900/40 text-red-300") :
-                            severity === "medium" ? dm("bg-yellow-100 text-yellow-700", "bg-yellow-900/40 text-yellow-300") :
-                            dm("bg-gray-100 text-gray-600", "bg-gray-700 text-gray-400")
-                          }`}
-                        >
-                          {name}
-                        </span>
-                      ))}
-                    </div>
-                  )}
-                </div>
-              ) : (
-                <p className={`text-sm ${dm("text-gray-500", "text-gray-400")}`}>
-                  Unable to load AI analysis.
-                </p>
-              )}
-            </div>
-          </div>
-
           {/* Timeline */}
           <div>
             <h3 className={`text-sm font-bold uppercase tracking-wide mb-3 ${dm("text-gray-700", "text-gray-300")}`}>
@@ -207,9 +133,8 @@ const CaseFile = ({ transaction, onClose, darkMode }) => {
             <div className="space-y-0">
               {[
                 { time: tx.timestamp || new Date().toISOString(), event: "Transaction initiated", detail: `${tx.tr_type || tx.type} of $${tx.amount?.toLocaleString()} from Customer ${tx.customer_id}`, icon: "📤" },
-                { time: tx.timestamp || new Date().toISOString(), event: "ML Scoring", detail: `Probability: ${(prob * 100).toFixed(1)}% | Risk: ${riskLevel} | Action: ${tx.recommended_action || "review"}`, icon: "🤖" },
-                ...(tx.fraud ? [{ time: tx.timestamp, event: "Fraud Alert Triggered", detail: `Transaction flagged for ${tx.recommended_action || "manual review"}`, icon: "🚨" }] : []),
-                ...(tx.analyst_reviewed ? [{ time: tx.reviewed_at || tx.timestamp, event: "Analyst Review", detail: `Analyst ${tx.analyst_id || "—"} marked as ${tx.analyst_label === 1 ? "FRAUD" : "LEGITIMATE"}`, icon: "👨‍💼" }] : []),
+                { time: tx.timestamp || new Date().toISOString(), event: "ML Scoring", detail: `Probability: ${(prob * 100).toFixed(1)}% | Threshold: ${(tx.threshold ?? 0.5).toFixed(3)} | Risk: ${riskLevel} | Action: ${tx.recommended_action || "review"}`, icon: "🤖" },
+                ...(tx.fraud ? [{ time: tx.timestamp, event: "Fraud Alert Triggered", detail: `Transaction flagged for ${tx.recommended_action || "review"}`, icon: "🚨" }] : []),
               ].map((step, i, arr) => (
                 <div key={i} className="flex gap-3">
                   <div className="flex flex-col items-center">
@@ -257,9 +182,6 @@ const CaseFile = ({ transaction, onClose, darkMode }) => {
                     </li>
                     <li className={`text-sm flex gap-2 ${dm("text-gray-700", "text-gray-300")}`}>
                       <span>📧</span> Send transaction confirmation to customer
-                    </li>
-                    <li className={`text-sm flex gap-2 ${dm("text-gray-700", "text-gray-300")}`}>
-                      <span>🔍</span> Queue for analyst review within 4 hours
                     </li>
                   </>
                 ) : (

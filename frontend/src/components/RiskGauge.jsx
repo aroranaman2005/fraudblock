@@ -2,8 +2,9 @@
  * RiskGauge — Animated circular gauge showing fraud probability.
  * Color transitions: green → yellow → orange → red based on probability.
  */
-const RiskGauge = ({ probability = 0, size = 160, darkMode = false }) => {
+const RiskGauge = ({ probability = 0, threshold = 0.5, size = 160, darkMode = false }) => {
   const p = Math.max(0, Math.min(1, probability));
+  const decisionThreshold = Number.isFinite(threshold) ? threshold : 0.5;
   const pct = p * 100;
 
   // SVG arc geometry
@@ -40,8 +41,8 @@ const RiskGauge = ({ probability = 0, size = 160, darkMode = false }) => {
 
   const getRiskLabel = () => {
     if (p < 0.1) return { label: "MINIMAL", color: "text-green-500" };
-    if (p < 0.3) return { label: "LOW", color: "text-lime-500" };
-    if (p < 0.5) return { label: "MEDIUM", color: "text-amber-500" };
+    if (p < Math.min(0.3, decisionThreshold)) return { label: "LOW", color: "text-lime-500" };
+    if (p < decisionThreshold) return { label: "MEDIUM", color: "text-amber-500" };
     if (p < 0.7) return { label: "HIGH", color: "text-orange-500" };
     if (p < 0.9) return { label: "CRITICAL", color: "text-red-500" };
     return { label: "EXTREME", color: "text-red-700" };

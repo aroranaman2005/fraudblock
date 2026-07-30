@@ -1,0 +1,186 @@
+%% ============================================================
+%% DIAGRAM 1 — START SIMULATION
+%% POST /api/simulate/start
+%% ============================================================
+
+flowchart TD
+
+    A["POST /simulate/start<br/>(speed, fraud_rate)"]
+
+    A --> B{"Already running?<br/>simulationInterval !== null"}
+
+    B -- Yes --> C["Return: already_running<br/>+ current stats"]
+
+    B -- No --> D["Read speed & fraud_rate<br/>from request body"]
+
+    D --> E["Map speed to interval<br/>slow: 3000ms / medium: 1500ms / fast: 600ms"]
+
+    E --> F["Reset simulationStats<br/>generated: 0, fraudDetected: 0<br/>isRunning: true, totalAmount: 0<br/>avgProbability: 0, _probSum: 0"]
+
+    F --> G["Start setInterval loop"]
+
+    G --> H["io.emit: simulation_started"]
+
+    H --> I["200 → Return intervalMs + stats"]
+
+    %% =========================
+    %% Styling
+    %% =========================
+
+    classDef api fill:#6c63ff,color:#fff,stroke:#3f3bb3,stroke-width:2px;
+    classDef error fill:#ff4d4d,color:#fff,stroke:#b30000,stroke-width:2px;
+    classDef success fill:#00c853,color:#fff,stroke:#006400,stroke-width:2px;
+    classDef neutral fill:#2d2d2d,color:#fff,stroke:#999,stroke-width:1px;
+    classDef decision fill:#1f1f1f,color:#fff,stroke:#ccc,stroke-width:2px;
+    classDef emit fill:#e65c00,color:#fff,stroke:#a33f00,stroke-width:2px;
+
+    class A api;
+    class C error;
+    class I success;
+    class D,E,F,G neutral;
+    class B,decision decision;
+    class H emit;
+
+
+%% ============================================================
+%% DIAGRAM 2 — CORE SIMULATION LOOP (runs every interval tick)
+%% ============================================================
+
+flowchart TD
+
+    A["setInterval tick fires"]
+
+    A --> B{"isProcessing?<br/>(previous tick still running)"}
+
+    B -- Yes --> C["Skip this tick"]
+
+    B -- No --> D["Set isProcessing = true"]
+
+    D --> E["generateTransaction(isFraud)<br/>isFraud = Math.random() < fraudRate"]
+
+    E --> F["sendToML(txData)<br/>POST → ML Service /predict"]
+
+    F --> G{"ML returned error?"}
+
+    G -- Yes --> H["Log warning<br/>isProcessing = false<br/>skip saving"]
+
+    G -- No --> I["prisma.transaction.create()<br/>Save result in DB"]
+
+    I --> J["Update simulationStats:<br/>generated++, totalAmount += amount<br/>_probSum += probability<br/>avgProbability = _probSum / generated"]
+
+    J --> K{"result.fraud === 1?"}
+
+    K -- Yes --> L["fraudDetected++"]
+    K -- No --> M["(no change)"]
+
+    L --> N["io.emit: new_transaction"]
+    M --> N
+
+    N --> O["io.emit: simulation_stats<br/>(generated, fraudDetected,<br/>fraudRate, avgProbability, totalAmount)"]
+
+    O --> P["isProcessing = false"]
+
+    %% =========================
+    %% Styling
+    %% =========================
+
+    classDef api fill:#6c63ff,color:#fff,stroke:#3f3bb3,stroke-width:2px;
+    classDef error fill:#ff4d4d,color:#fff,stroke:#b30000,stroke-width:2px;
+    classDef neutral fill:#2d2d2d,color:#fff,stroke:#999,stroke-width:1px;
+    classDef decision fill:#1f1f1f,color:#fff,stroke:#ccc,stroke-width:2px;
+    classDef emit fill:#e65c00,color:#fff,stroke:#a33f00,stroke-width:2px;
+    classDef ml fill:#d97706,color:#fff,stroke:#92400e,stroke-width:2px;
+    classDef db fill:#059669,color:#fff,stroke:#065f46,stroke-width:2px;
+
+    class A,D,E api;
+    class B,G,K decision;
+    class C,H error;
+    class F ml;
+    class I db;
+    class J,L,M,P neutral;
+    class N,O emit;
+
+
+%% ============================================================
+%% DIAGRAM 3 — STOP SIMULATION
+%% POST /api/simulate/stop
+%% ============================================================
+
+flowchart TD
+
+    A["POST /simulate/stop"]
+
+    A --> B{"simulationInterval exists?"}
+
+    B -- Yes --> C["clearInterval(simulationInterval)<br/>simulationInterval = null"]
+
+    B -- No --> D["(already stopped, skip clear)"]
+
+    C --> E["simulationStats.isRunning = false"]
+    D --> E
+
+    E --> F["io.emit: simulation_stopped<br/>(full simulationStats)"]
+
+    F --> G["200 → Return status: stopped + stats"]
+
+    %% =========================
+    %% Styling
+    %% =========================
+
+    classDef api fill:#6c63ff,color:#fff,stroke:#3f3bb3,stroke-width:2px;
+    classDef success fill:#00c853,color:#fff,stroke:#006400,stroke-width:2px;
+    classDef neutral fill:#2d2d2d,color:#fff,stroke:#999,stroke-width:1px;
+    classDef decision fill:#1f1f1f,color:#fff,stroke:#ccc,stroke-width:2px;
+    classDef emit fill:#e65c00,color:#fff,stroke:#a33f00,stroke-width:2px;
+
+    class A api;
+    class G success;
+    class C,D,E neutral;
+    class B decision;
+    class F emit;
+
+
+%% ============================================================
+%% DIAGRAM 4 — SINGLE TRANSACTION TEST
+%% POST /api/simulate/single
+%% ============================================================
+
+flowchart TD
+
+    A["POST /simulate/single<br/>(fraud: true | false)"]
+
+    A --> B["generateTransaction(fraud)<br/>Force fraud or normal"]
+
+    B --> C["sendToML(txData)<br/>POST → ML Service /predict"]
+
+    C --> D{"ML returned error?"}
+
+    D -- Yes --> E["502 → ML service error"]
+
+    D -- No --> F["prisma.transaction.create()<br/>Save in DB"]
+
+    F --> G["io.emit: new_transaction"]
+
+    G --> H["200 → Return transaction + prediction"]
+
+    %% =========================
+    %% Styling
+    %% =========================
+
+    classDef api fill:#6c63ff,color:#fff,stroke:#3f3bb3,stroke-width:2px;
+    classDef error fill:#ff4d4d,color:#fff,stroke:#b30000,stroke-width:2px;
+    classDef success fill:#00c853,color:#fff,stroke:#006400,stroke-width:2px;
+    classDef neutral fill:#2d2d2d,color:#fff,stroke:#999,stroke-width:1px;
+    classDef decision fill:#1f1f1f,color:#fff,stroke:#ccc,stroke-width:2px;
+    classDef emit fill:#e65c00,color:#fff,stroke:#a33f00,stroke-width:2px;
+    classDef ml fill:#d97706,color:#fff,stroke:#92400e,stroke-width:2px;
+    classDef db fill:#059669,color:#fff,stroke:#065f46,stroke-width:2px;
+
+    class A api;
+    class B neutral;
+    class C ml;
+    class D decision;
+    class E error;
+    class F db;
+    class G emit;
+    class H success;

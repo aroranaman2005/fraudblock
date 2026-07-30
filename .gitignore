@@ -72,10 +72,29 @@ lerna-debug.log*
 *.sqlite3
 *.db
 
-# Temporary files
+# Backup & temporary files
 tmp/
 temp/
 *.tmp
+*.zip
+*.rar
+*.7z
+*.tar.gz
+
+# ML service runtime logs (auto-generated)
+logs/predictions.jsonl
+
+# ML training data (large CSVs - too big for GitHub)
+ml-service/data/
+data/
+
+# Artifact zip files in root (unzipped already)
+backend.zip
+frontend.zip
+ml-service.zip
+
+# Windows artifact junk
+nul
 
 # IDE specific
 .vscode-test/

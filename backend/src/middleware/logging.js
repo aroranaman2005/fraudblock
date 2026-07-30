@@ -11,12 +11,15 @@ export const requestLogger = async (req, res, next) => {
   const method = req.method;
 
   // Capture original send function
-  const originalSend = res.send;
+  const originalSend = res.send.bind(res);
 
   // Override send function to capture response
   res.send = function (data) {
     const duration = Date.now() - startTime;
     const statusCode = res.statusCode;
+
+    // Restore immediately to avoid any recursion
+    res.send = originalSend;
 
     // Skip logging for health checks and internal endpoints
     const skipPaths = ['/health', '/liveness', '/readiness'];
@@ -52,9 +55,8 @@ export const requestLogger = async (req, res, next) => {
       });
     }
 
-    // Call original send
-    res.send = originalSend;
-    return res.send(data);
+    // Call the original send
+    return originalSend(data);
   };
 
   next();
@@ -119,7 +121,7 @@ export const auditDataChanges = (options = {}) => {
     }
 
     // Capture original send function
-    const originalSend = res.send;
+    const originalSend = res.send.bind(res);
 
     res.send = function (data) {
       if (logResponseBody && res.statusCode >= 200 && res.statusCode < 300) {
@@ -150,7 +152,7 @@ export const auditDataChanges = (options = {}) => {
       }
 
       res.send = originalSend;
-      return res.send(data);
+      return originalSend(data);
     };
 
     next();
@@ -162,7 +164,7 @@ export const auditDataChanges = (options = {}) => {
  * Tracks API response times
  */
 export const performanceMonitor = (req, res, next) => {
-  const startTime = process.hrtime.bigint();
+  const startTime = process.hrtime.bigint();  // more accurate than
 
   res.on('finish', () => {
     const endTime = process.hrtime.bigint();

@@ -67,7 +67,7 @@ export const requirePermission = (resource, action) => {
 /**
  * Role-based access control middleware
  * Checks if user has one of the required roles
- * @param {string|Array<string>} roles - Role name(s)
+ * @param {string|Array<string>} roles - Role name
  * @returns {Function} Middleware function
  */
 export const requireRole = (roles) => {

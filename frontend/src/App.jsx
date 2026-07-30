@@ -63,19 +63,7 @@ const AppRoutes = () => {
       />
 
       {/* Admin Only Routes */}
-      <Route
-        path="/admin/*"
-        element={
-          <ProtectedRoute>
-            <RoleBasedRoute requiredRoles="admin">
-              <div className="p-8 text-white">
-                <h1 className="text-3xl font-bold mb-4">Admin Dashboard</h1>
-                <p className="text-gray-400">Admin panel coming soon...</p>
-              </div>
-            </RoleBasedRoute>
-          </ProtectedRoute>
-        }
-      />
+
 
       {/* Default route */}
       <Route

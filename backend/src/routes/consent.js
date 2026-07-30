@@ -11,7 +11,7 @@ const CONSENT_TEXTS = {
   terms: `
 Terms of Service & Conditions
 
-By using FraudBlock AI, you agree to:
+By using FraudBlocker , you agree to:
 - Comply with all applicable laws and regulations
 - Use the platform only for authorized purposes
 - Not attempt to gain unauthorized access
@@ -146,43 +146,6 @@ router.post('/submit', async (req, res) => {
 });
 
 // ============================================================================
-// PROTECTED ENDPOINTS (Require authentication)
-// ============================================================================
-
-/**
- * GET /api/consent/my-consents
- * Get current user's consent status
- */
-router.get('/my-consents', authenticateJWT, async (req, res) => {
-  try {
-    const consents = await prisma.consent.findMany({
-      where: { userId: req.user.id },
-      select: {
-        id: true,
-        type: true,
-        status: true,
-        requestedAt: true,
-        approvedAt: true,
-        approvalReason: true
-      }
-    });
-
-    res.json({
-      success: true,
-      consents,
-      pendingCount: consents.filter(c => c.status === 'pending').length
-    });
-  } catch (error) {
-    console.error('Fetch consents error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to fetch consents',
-      error: error.message
-    });
-  }
-});
-
-// ============================================================================
 // ADMIN ENDPOINTS
 // ============================================================================
 
@@ -226,57 +189,6 @@ router.get('/admin/pending', authenticateJWT, requireRole(['admin']), async (req
     res.status(500).json({
       success: false,
       message: 'Failed to fetch pending consents',
-      error: error.message
-    });
-  }
-});
-
-/**
- * GET /api/consent/admin/all
- * Get all consents with filters (admin only)
- */
-router.get('/admin/all', authenticateJWT, requireRole(['admin']), async (req, res) => {
-  const { status, type, userId, limit = 50, offset = 0 } = req.query;
-
-  try {
-    const where = {};
-    if (status) where.status = status;
-    if (type) where.type = type;
-    if (userId) where.userId = userId;
-
-    const [consents, total] = await Promise.all([
-      prisma.consent.findMany({
-        where,
-        include: {
-          user: {
-            select: {
-              id: true,
-              email: true,
-              firstName: true,
-              lastName: true,
-              role: { select: { name: true } }
-            }
-          }
-        },
-        orderBy: { requestedAt: 'desc' },
-        take: parseInt(limit),
-        skip: parseInt(offset)
-      }),
-      prisma.consent.count({ where })
-    ]);
-
-    res.json({
-      success: true,
-      consents,
-      total,
-      limit: parseInt(limit),
-      offset: parseInt(offset)
-    });
-  } catch (error) {
-    console.error('Fetch consents error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to fetch consents',
       error: error.message
     });
   }

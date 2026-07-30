@@ -95,24 +95,18 @@ export const extractTokenFromHeader = (authHeader) => {
   return parts[1];
 };
 
+
 /**
  * Decode token without verification (for inspecting payload)
  * @param {string} token - Token to decode
  * @returns {Object|null} Decoded payload or null
  */
-export const decodeToken = (token) => {
-  try {
-    return jwt.decode(token);
-  } catch (error) {
-    return null;
-  }
-};
+
 
 export default {
   generateAccessToken,
   generateRefreshToken,
   verifyAccessToken,
   verifyRefreshToken,
-  extractTokenFromHeader,
-  decodeToken
+  extractTokenFromHeader
 };

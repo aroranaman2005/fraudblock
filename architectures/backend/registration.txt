@@ -1,0 +1,57 @@
+flowchart TD
+    Client(["Client / Postman (/api/registration)"])
+    Client --> GET_ROLES & REQUEST & STATUS & PENDING & ALL_REQ & APPROVE & REJECT & STATS
+
+    subgraph GET_ROLES ["GET /roles  Public"]
+        GR1["Fetch 'developer' & 'client' roles"] --> GR2["✅ 200 · roles list"]
+    end
+
+    subgraph REQUEST ["POST /request Public"]
+        direction TB
+        RQ1{"All fields present?"} -->|No| RQ1E["400"]
+        RQ1 -->|Yes| RQ2{"Valid email format?"}
+        RQ2 -->|No| RQ2E["400"]
+        RQ2 -->|Yes| RQ3{"User already exists?"}
+        RQ3 -->|Yes| RQ3E["409"]
+        RQ3 -->|No| RQ4{"Pending request exists?"}
+        RQ4 -->|Yes| RQ4E["409"]
+        RQ4 -->|No| RQ5{"role valid & not admin?"}
+        RQ5 -->|No| RQ5E["403"]
+        RQ5 -->|Yes| RQ6["Create RegistrationRequest\nstatus: pending · expires: +30d"]
+        RQ6 --> RQ6S["✅ 201 · Request submitted"]
+    end
+
+    subgraph STATUS ["GET /status/:email  🌐 Public"]
+        ST1{"Request found?"} -->|No| ST1E["404"]
+        ST1 -->|Yes| ST2["✅ 200 · status + role"]
+    end
+
+    subgraph PENDING ["GET /admin/pending  🔒 Admin"]
+        PD1["Fetch all WHERE status=pending"] --> PD2["✅ 200 · list + total"]
+    end
+
+    subgraph ALL_REQ ["GET /admin/all  🔒 Admin"]
+        AL1["Filter by ?status &roleId &limit &offset"] --> AL2["✅ 200 · paginated results"]
+    end
+
+    subgraph APPROVE ["PATCH /admin/:id/approve  🔒 Admin"]
+        direction TB
+        AP1{"reason provided?"} -->|No| AP1E["400"]
+        AP1 -->|Yes| AP2{"Request pending?"}
+        AP2 -->|No| AP2E["404/400"]
+        AP2 -->|Yes| AP3["Generate temp password\nCreate User in DB\nUpdate → approved\nLog to AuditLog"]
+        AP3 --> AP4["✅ 200 · user + temp credentials"]
+    end
+
+    subgraph REJECT ["PATCH /admin/:id/reject  🔒 Admin"]
+        direction TB
+        RJ1{"reason provided?"} -->|No| RJ1E["400"]
+        RJ1 -->|Yes| RJ2{"Request pending?"}
+        RJ2 -->|No| RJ2E["404/400"]
+        RJ2 -->|Yes| RJ3["Update → rejected · Log to AuditLog"]
+        RJ3 --> RJ4["✅ 200 · rejection details"]
+    end
+
+    subgraph STATS ["GET /admin/stats  Admin"]
+        SS1["COUNT total/pending/approved/rejected"] --> SS2["✅ 200 · stats + pendingPercentage"]
+    end

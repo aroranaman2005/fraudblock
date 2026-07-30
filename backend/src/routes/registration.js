@@ -8,23 +8,22 @@ import crypto from 'crypto';
 const router = express.Router();
 const prisma = new PrismaClient();
 
-/**
- * Generate a random temporary password
- */
+// generate a random temporary password
 function generateTemporaryPassword() {
   return crypto.randomBytes(6).toString('hex').toUpperCase();
 }
 
-// ============================================================================
+
+// ---------------------------------------------------
 // PUBLIC ENDPOINTS (No authentication required)
-// ============================================================================
+// ---------------------------------------------------
 
 /**
  * GET /api/registration/roles
- * Get available roles for registration (public endpoint)
+ * Get available roles for registration from the role table present in database
  */
 router.get('/roles', async (req, res) => {
-  try {
+try { 
     // Only allow developer and client roles for self-registration
     const roles = await prisma.role.findMany({
       where: {
@@ -77,7 +76,7 @@ router.post('/request', async (req, res) => {
   }
 
   try {
-    // Check if email already exists in users or pending requests
+    // Check if email already exists in users
     const existingUser = await prisma.user.findUnique({ where: { email } });
     if (existingUser) {
       return res.status(409).json({
@@ -86,6 +85,7 @@ router.post('/request', async (req, res) => {
       });
     }
 
+    // Check if email already exists in pending requests (registrationRequest table)
     const existingRequest = await prisma.registrationRequest.findUnique({
       where: { email }
     });
@@ -153,52 +153,10 @@ router.post('/request', async (req, res) => {
   }
 });
 
-/**
- * GET /api/registration/status/:email
- * Check registration request status (public, for user reference)
- */
-router.get('/status/:email', async (req, res) => {
-  const { email } = req.params;
 
-  try {
-    const request = await prisma.registrationRequest.findUnique({
-      where: { email },
-      select: {
-        id: true,
-        status: true,
-        requestedAt: true,
-        role: { select: { name: true } },
-        reviewReason: true
-      }
-    });
-
-    if (!request) {
-      return res.status(404).json({
-        success: false,
-        message: 'No registration request found for this email'
-      });
-    }
-
-    res.json({
-      success: true,
-      requestStatus: request.status,
-      roleRequested: request.role.name,
-      requestedAt: request.requestedAt,
-      reviewReason: request.reviewReason || null
-    });
-  } catch (error) {
-    console.error('Status check error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to check registration status',
-      error: error.message
-    });
-  }
-});
-
-// ============================================================================
+// ---------------------------------------------
 // PROTECTED ENDPOINTS (Require authentication)
-// ============================================================================
+// ---------------------------------------------
 
 /**
  * GET /api/registration/admin/pending
@@ -226,48 +184,6 @@ router.get('/admin/pending', authenticateJWT, requireRole(['admin']), async (req
     res.status(500).json({
       success: false,
       message: 'Failed to fetch registration requests',
-      error: error.message
-    });
-  }
-});
-
-/**
- * GET /api/registration/admin/all
- * Get all registration requests with filters (admin only)
- */
-router.get('/admin/all', authenticateJWT, requireRole(['admin']), async (req, res) => {
-  const { status, roleId, limit = 50, offset = 0 } = req.query;
-
-  try {
-    const where = {};
-    if (status) where.status = status;
-    if (roleId) where.requestedRole = parseInt(roleId);
-
-    const [requests, total] = await Promise.all([
-      prisma.registrationRequest.findMany({
-        where,
-        include: {
-          role: { select: { id: true, name: true } }
-        },
-        orderBy: { requestedAt: 'desc' },
-        take: parseInt(limit),
-        skip: parseInt(offset)
-      }),
-      prisma.registrationRequest.count({ where })
-    ]);
-
-    res.json({
-      success: true,
-      requests,
-      total,
-      limit: parseInt(limit),
-      offset: parseInt(offset)
-    });
-  } catch (error) {
-    console.error('Fetch requests error:', error);
-    res.status(500).json({
-      success: false,
-      message: 'Failed to fetch requests',
       error: error.message
     });
   }

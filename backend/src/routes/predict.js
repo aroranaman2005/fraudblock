@@ -19,6 +19,12 @@ router.post("/", async (req, res) => {
     const response = await sendToML(req.body);
     console.log("[Predict] ML response:", JSON.stringify(response));
     
+    // Check for ML service errors
+    if (response.error) {
+      console.error("[Predict] ML service error:", response.error);
+      return res.status(502).json({ error: "ML service error", details: response.error });
+    }
+    
     // Emit real-time update to dashboard
     if (socketIO) {
       const transaction = {
@@ -28,6 +34,7 @@ router.post("/", async (req, res) => {
         fraud: response.fraud === 1,
         risk_level: response.risk_level || "unknown",
         recommended_action: response.recommended_action || "manual_review",
+        threshold: response.threshold,
         timestamp: new Date().toISOString(),
         model_version: response.model_version || "1.0.0"
       };

@@ -91,7 +91,7 @@ export const authenticateJWT = async (req, res, next) => {
     next();
   } catch (error) {
     const ipAddress = req.ip;
-    
+
     if (error.message.includes('expired')) {
       return res.status(401).json({
         success: false,
